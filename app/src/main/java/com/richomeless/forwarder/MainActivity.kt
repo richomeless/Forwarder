@@ -56,7 +56,7 @@ class MainActivity : Activity() {
     private lateinit var pass: EditText
     private lateinit var to: EmailChips
     private lateinit var to2: EmailChips
-    private lateinit var logText: TextView
+    private lateinit var logText: TypeLog
     private val watcher = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "log") runOnUiThread { refresh() }
     }
@@ -135,7 +135,12 @@ class MainActivity : Activity() {
 
         val logCard = card(root)
         logCard.addView(label("Activity", 15f, cText))
-        logText = label("", 12f, cSub).apply { typeface = android.graphics.Typeface.MONOSPACE }
+        logText = TypeLog(this, primary).apply {
+            textSize = 12f
+            setTextColor(cSub)
+            setPadding(0, dp(4), 0, dp(4))
+            typeface = android.graphics.Typeface.MONOSPACE
+        }
         logCard.addView(logText)
 
         val version = packageManager.getPackageInfo(packageName, 0).versionName
@@ -308,7 +313,7 @@ class MainActivity : Activity() {
         battery.visibility = if (batteryExempt()) View.GONE else View.VISIBLE
         pause.visibility = if (packageManager.isAutoRevokeWhitelisted) View.GONE else View.VISIBLE
         toggle.text = if (on) "Stop forwarding" else "Start forwarding"
-        logText.text = Forward.prefs(this).getString("log", "")!!.lines().take(20).joinToString("\n").ifEmpty { "Nothing yet" }
+        logText.feed(Forward.prefs(this).getString("log", "")!!.lines().filter { it.isNotEmpty() }.take(20))
     }
 
     private fun open(url: String) {
