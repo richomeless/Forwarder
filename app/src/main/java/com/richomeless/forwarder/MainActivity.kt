@@ -47,7 +47,7 @@ class MainActivity : Activity() {
     private val tonal get() = color(android.R.color.system_accent2_700, android.R.color.system_accent2_200)
     private val onTonal get() = color(android.R.color.system_accent2_100, android.R.color.system_accent2_900)
 
-    private lateinit var status: TextView
+    private lateinit var status: StatusText
     private lateinit var toggle: Button
     private lateinit var grant: Button
     private lateinit var battery: Button
@@ -91,10 +91,14 @@ class MainActivity : Activity() {
             pulseColor = if (night) 0xFFFFFFFF.toInt() else 0xFF1B1B1F.toInt()
             contentDescription = "Forwarder"
         })
-        root.addView(label("SMS  →  your emails", 15f, cSub))
+        root.addView(label("SMS  →  your other device via email", 15f, cSub))
 
         val statusCard = card(root)
-        status = label("", 17f, cText)
+        status = StatusText(this).apply {
+            textSize = 17f
+            setTextColor(cText)
+            setPadding(0, dp(4), 0, dp(4))
+        }
         statusCard.addView(status)
         grant = button(statusCard, "Allow permissions", tonal, onTonal) {
             requestPermissions(Extra.PERMS, 1)
@@ -303,7 +307,7 @@ class MainActivity : Activity() {
 
     private fun refresh() {
         val on = Forward.prefs(this).getBoolean("enabled", false) && allowed()
-        status.text = if (on) "●  Forwarding is on" else "○  Forwarding is off"
+        status.show(on)
         grant.visibility = if (Extra.granted(this)) View.GONE else View.VISIBLE
         to.hint = Extra.hint(this, 0)
         to2.hint = Extra.hint(this, 1)
