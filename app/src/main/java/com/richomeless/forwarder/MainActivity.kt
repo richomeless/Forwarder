@@ -137,6 +137,8 @@ class MainActivity : Activity() {
         logCard.addView(logText)
 
         val version = packageManager.getPackageInfo(packageName, 0).versionName
+        root.addView(UpdateButton(this, tonal, onTonal, primary, onPrimary),
+            LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(16) })
         button(root, "GitHub · richomeless ↗", tonal, onTonal) { open("https://github.com/richomeless") }
         val year = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
         root.addView(label("Forwarder v$version  ·  © $year richomeless", 12.5f, cSub).apply {

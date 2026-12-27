@@ -165,6 +165,7 @@ class BootReceiver : BroadcastReceiver() {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val app = context.applicationContext
         Extra.schedulePeriodic(app)
+        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) Updater.notifyDone(app)
         val pending = goAsync()
         Thread { try { Extra.catchUp(app) } finally { pending.finish() } }.start()
     }
