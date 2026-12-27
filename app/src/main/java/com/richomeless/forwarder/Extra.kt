@@ -46,7 +46,13 @@ object Extra {
         return if (n.isBlank()) "" else " · $n"
     }
 
-    fun hint(c: Context, slot: Int) = "SIM ${slot + 1}${name(c, slot)} emails (one per line)"
+    fun hint(c: Context, slot: Int): String {
+        // An empty list means we cannot tell (no permission), so claim nothing.
+        val found = sims(c)
+        if (slot == 1 && found.isNotEmpty() && found.none { it.simSlotIndex == 1 })
+            return "SIM 2 · الشريحة الثانية غير موجودة"
+        return "SIM ${slot + 1}${name(c, slot)} emails (one per line)"
+    }
 
     fun forward(c: Context, sender: String, body: String, time: Long, slot: Int) {
         fun list(key: String) = Mail.recipients(Forward.prefs(c).getString(key, "")!!).orEmpty()
