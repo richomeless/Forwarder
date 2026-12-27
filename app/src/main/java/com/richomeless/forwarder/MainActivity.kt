@@ -55,6 +55,7 @@ class MainActivity : Activity() {
     private lateinit var user: EditText
     private lateinit var pass: EditText
     private lateinit var to: EditText
+    private lateinit var to2: EditText
     private lateinit var logText: TextView
     private val watcher = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "log") runOnUiThread { refresh() }
@@ -93,8 +94,8 @@ class MainActivity : Activity() {
         val statusCard = card(root)
         status = label("", 17f, cText)
         statusCard.addView(status)
-        grant = button(statusCard, "Allow SMS access", tonal, onTonal) {
-            requestPermissions(arrayOf(Manifest.permission.RECEIVE_SMS), 1)
+        grant = button(statusCard, "Allow permissions", tonal, onTonal) {
+            requestPermissions(Extra.PERMS, 1)
         }
         battery = button(statusCard, "Disable battery optimization", tonal, onTonal) { askBattery() }
         // Unused apps get paused and lose their permissions after a few months.
@@ -107,7 +108,10 @@ class MainActivity : Activity() {
                 Forward.log(this, "✗ Unused-app setting: ${e.message}")
             }
         }
-        toggle = button(root, "", primary, onPrimary) { toggle() }
+        toggle = button(root, "", primary, onPrimary) {
+            if (Forward.prefs(this).getBoolean("enabled", false) && allowed()) Extra.confirmStop(this) { toggle() }
+            else toggle()
+        }
 
         val mail = card(root)
         mail.addView(label("Email", 15f, cText))
@@ -115,12 +119,14 @@ class MainActivity : Activity() {
         pass = field(mail, "Gmail App Password", "pass", InputType.TYPE_TEXT_VARIATION_PASSWORD, autofill = false)
         to = field(mail, "Send to (one email per line)", "to",
             InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS or InputType.TYPE_TEXT_FLAG_MULTI_LINE, autofill = false)
+        to2 = field(mail, "SIM 2 emails", "to2",
+            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS or InputType.TYPE_TEXT_FLAG_MULTI_LINE, autofill = false)
         button(mail, "Get an App Password ↗", tonal, onTonal) {
             open("https://myaccount.google.com/apppasswords")
         }
         button(mail, "Save and send a test", primary, onPrimary) {
             if (save()) {
-                Forward.enqueue(this, "Forwarder test", "Forwarder works ✓", System.currentTimeMillis())
+                Extra.test(this)
                 Toast.makeText(this, "Test queued", Toast.LENGTH_SHORT).show()
             }
         }
@@ -169,6 +175,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         Forward.prefs(this).registerOnSharedPreferenceChangeListener(watcher)
+        Extra.resume(this)
         refresh()
     }
 
@@ -261,13 +268,14 @@ class MainActivity : Activity() {
     private fun save(): Boolean {
         val list = Mail.recipients(to.text.toString())
         val from = Mail.recipients(user.text.toString())
+        val list2 = Mail.recipients(to2.text.toString())
         val secret = pass.text.toString().replace(" ", "")
-        if (from?.size != 1 || secret.isEmpty() || list.isNullOrEmpty()) {
+        if (from?.size != 1 || secret.isEmpty() || list.isNullOrEmpty() || list2 == null) {
             Toast.makeText(this, "Check the emails and the App Password", Toast.LENGTH_LONG).show()
             return false
         }
         Forward.prefs(this).edit()
-            .putString("user", from[0]).putString("pass", secret).putString("to", list.joinToString("\n")).apply()
+            .putString("user", from[0]).putString("pass", secret).putString("to", list.joinToString("\n")).putString("to2", list2.joinToString("\n")).apply()
         return true
     }
 
@@ -279,7 +287,7 @@ class MainActivity : Activity() {
             return
         }
         if (on && !save()) return
-        p.edit().putBoolean("enabled", on).apply()
+        p.edit().putBoolean("enabled", on).putLong("since", System.currentTimeMillis()).apply()
         Forward.log(this, "Forwarding ${if (on) "started" else "stopped"}")
         refresh()
     }
@@ -287,7 +295,9 @@ class MainActivity : Activity() {
     private fun refresh() {
         val on = Forward.prefs(this).getBoolean("enabled", false) && allowed()
         status.text = if (on) "●  Forwarding is on" else "○  Forwarding is off"
-        grant.visibility = if (allowed()) View.GONE else View.VISIBLE
+        grant.visibility = if (Extra.granted(this)) View.GONE else View.VISIBLE
+        to.hint = Extra.hint(this, 0)
+        to2.hint = Extra.hint(this, 1)
         battery.visibility = if (batteryExempt()) View.GONE else View.VISIBLE
         pause.visibility = if (packageManager.isAutoRevokeWhitelisted) View.GONE else View.VISIBLE
         toggle.text = if (on) "Stop forwarding" else "Start forwarding"

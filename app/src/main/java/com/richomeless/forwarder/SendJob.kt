@@ -19,8 +19,10 @@ class SendJob : JobService() {
             } else try {
                 Mail.send(user, pass, to, sender, x.getString("body") ?: "", x.getLong("time"))
                 Forward.log(app, "✓ $sender → $to")
+                Extra.clearAlert(app)
             } catch (e: Exception) {
                 retry = true
+                Extra.alert(app, e.message)
                 Forward.log(app, "✗ $sender → $to: ${e.javaClass.simpleName}: ${e.message} (will retry)")
             }
             jobFinished(params, retry)

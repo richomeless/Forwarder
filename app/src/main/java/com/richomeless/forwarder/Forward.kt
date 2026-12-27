@@ -30,7 +30,7 @@ object Forward {
 
     // shortcut: Android allows about 150 pending jobs per app; store a queue if long offline bursts matter.
     @Synchronized
-    private fun schedule(c: Context, to: String, sender: String, body: String, time: Long) {
+    fun schedule(c: Context, to: String, sender: String, body: String, time: Long) {
         val id = prefs(c).getInt("nextId", 1)
         prefs(c).edit().putInt("nextId", id + 1).commit()
         val extras = PersistableBundle().apply {
