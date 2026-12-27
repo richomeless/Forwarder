@@ -23,6 +23,7 @@ import android.text.InputType
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.view.autofill.AutofillValue
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -50,6 +51,7 @@ class MainActivity : Activity() {
     private lateinit var toggle: Button
     private lateinit var grant: Button
     private lateinit var battery: Button
+    private lateinit var pause: Button
     private lateinit var user: EditText
     private lateinit var pass: EditText
     private lateinit var to: EditText
@@ -95,17 +97,24 @@ class MainActivity : Activity() {
             requestPermissions(arrayOf(Manifest.permission.RECEIVE_SMS), 1)
         }
         battery = button(statusCard, "Disable battery optimization", tonal, onTonal) { askBattery() }
+        // Unused apps get paused and lose their permissions after a few months.
+        pause = button(statusCard, "Keep active when unused", tonal, onTonal) {
+            try {
+                startActivityForResult(
+                    Intent(Intent.ACTION_AUTO_REVOKE_PERMISSIONS, Uri.parse("package:$packageName")), 2
+                )
+            } catch (e: Exception) {
+                Forward.log(this, "✗ Unused-app setting: ${e.message}")
+            }
+        }
         toggle = button(root, "", primary, onPrimary) { toggle() }
 
         val mail = card(root)
         mail.addView(label("Email", 15f, cText))
         user = field(mail, "Your Gmail (sender)", "user", InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
-        pass = field(mail, "Gmail App Password", "pass", InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        pass = field(mail, "Gmail App Password", "pass", InputType.TYPE_TEXT_VARIATION_PASSWORD, autofill = false)
         to = field(mail, "Send to (one email per line)", "to",
-            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS or InputType.TYPE_TEXT_FLAG_MULTI_LINE)
-        // Autofill would put the same address in every email field.
-        pass.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
-        to.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS or InputType.TYPE_TEXT_FLAG_MULTI_LINE, autofill = false)
         button(mail, "Get an App Password ↗", tonal, onTonal) {
             open("https://myaccount.google.com/apppasswords")
         }
@@ -195,7 +204,7 @@ class MainActivity : Activity() {
         val p = Forward.prefs(this)
         val version = packageManager.getPackageInfo(packageName, 0).versionName
         val head = "Forwarder $version | Android SDK ${android.os.Build.VERSION.SDK_INT} | ${android.os.Build.MODEL}\n" +
-            "enabled=${p.getBoolean("enabled", false)} sms=${allowed()} batteryExempt=${batteryExempt()} " +
+            "enabled=${p.getBoolean("enabled", false)} sms=${allowed()} batteryExempt=${batteryExempt()} keptActive=${packageManager.isAutoRevokeWhitelisted} " +
             "recipients=${Mail.recipients(p.getString("to", "")!!)?.size ?: 0}\n\n"
         val crash = p.getString("crash", "")!!
         return Mail.redact(head + p.getString("log", "")!!.ifEmpty { "(no log yet)" } +
@@ -280,6 +289,7 @@ class MainActivity : Activity() {
         status.text = if (on) "●  Forwarding is on" else "○  Forwarding is off"
         grant.visibility = if (allowed()) View.GONE else View.VISIBLE
         battery.visibility = if (batteryExempt()) View.GONE else View.VISIBLE
+        pause.visibility = if (packageManager.isAutoRevokeWhitelisted) View.GONE else View.VISIBLE
         toggle.text = if (on) "Stop forwarding" else "Start forwarding"
         logText.text = Forward.prefs(this).getString("log", "")!!.lines().take(20).joinToString("\n").ifEmpty { "Nothing yet" }
     }
@@ -315,7 +325,15 @@ class MainActivity : Activity() {
             parent.addView(this, LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(12) })
         }
 
-    private fun field(parent: LinearLayout, hintText: String, key: String, type: Int) = EditText(this).apply {
+    private fun field(
+        parent: LinearLayout, hintText: String, key: String, type: Int, autofill: Boolean = true
+    ) = object : EditText(this) {
+        // importantForAutofill is only a hint that services ignore; these two really block it.
+        override fun getAutofillType() = if (autofill) super.getAutofillType() else View.AUTOFILL_TYPE_NONE
+        override fun autofill(value: AutofillValue) {
+            if (autofill) super.autofill(value)
+        }
+    }.apply {
         hint = hintText
         inputType = InputType.TYPE_CLASS_TEXT or type
         textSize = 15f
