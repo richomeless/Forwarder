@@ -50,7 +50,7 @@ object Extra {
         // An empty list means we cannot tell (no permission), so claim nothing.
         val found = sims(c)
         if (slot == 1 && found.isNotEmpty() && found.none { it.simSlotIndex == 1 })
-            return "SIM 2 · الشريحة الثانية غير موجودة"
+            return "SIM 2 · not present"
         return "SIM ${slot + 1}${name(c, slot)} emails (one per line)"
     }
 
@@ -65,7 +65,7 @@ object Extra {
             else -> (first + second).distinct()
         }
         if (targets.isEmpty()) return Forward.log(c, "✗ $sender: no emails for this SIM, not sent")
-        val tag = if (slot >= 0) "الشريحة ${slot + 1}${name(c, slot)}" else "الشريحة غير معروفة"
+        val tag = if (slot >= 0) "SIM ${slot + 1}${name(c, slot)}" else "Unknown SIM"
         for (to in targets) Forward.schedule(c, to, sender, "$body\n\n— $tag", time)
     }
 
@@ -140,7 +140,7 @@ object Extra {
         m.notify(
             1, Notification.Builder(c, "fail")
                 .setSmallIcon(android.R.drawable.stat_notify_error)
-                .setContentTitle("فشل إرسال رسالة، رح نعيد المحاولة")
+                .setContentTitle("Send failed, will retry")
                 .setContentText(reason ?: "")
                 .setContentIntent(open)
                 .setOnlyAlertOnce(true)
@@ -153,9 +153,9 @@ object Extra {
 
     fun confirmStop(a: Activity, stop: () -> Unit) {
         AlertDialog.Builder(a)
-            .setMessage("متأكد بدك توقف التحويل؟")
-            .setPositiveButton("نعم، وقّف") { _, _ -> stop() }
-            .setNegativeButton("لا، خليه شغال", null)
+            .setMessage("Stop forwarding?")
+            .setPositiveButton("Stop") { _, _ -> stop() }
+            .setNegativeButton("Keep running", null)
             .show()
     }
 }
@@ -165,7 +165,6 @@ class BootReceiver : BroadcastReceiver() {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val app = context.applicationContext
         Extra.schedulePeriodic(app)
-        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) Updater.notifyDone(app)
         val pending = goAsync()
         Thread { try { Extra.catchUp(app) } finally { pending.finish() } }.start()
     }

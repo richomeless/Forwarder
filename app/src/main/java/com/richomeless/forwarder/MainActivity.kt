@@ -54,8 +54,8 @@ class MainActivity : Activity() {
     private lateinit var pause: Button
     private lateinit var user: EditText
     private lateinit var pass: EditText
-    private lateinit var to: EditText
-    private lateinit var to2: EditText
+    private lateinit var to: EmailChips
+    private lateinit var to2: EmailChips
     private lateinit var logText: TextView
     private val watcher = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "log") runOnUiThread { refresh() }
@@ -117,10 +117,10 @@ class MainActivity : Activity() {
         mail.addView(label("Email", 15f, cText))
         user = field(mail, "Your Gmail (sender)", "user", InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
         pass = field(mail, "Gmail App Password", "pass", InputType.TYPE_TEXT_VARIATION_PASSWORD, autofill = false)
-        to = field(mail, "Send to (one email per line)", "to",
-            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS or InputType.TYPE_TEXT_FLAG_MULTI_LINE, autofill = false)
-        to2 = field(mail, "SIM 2 emails", "to2",
-            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS or InputType.TYPE_TEXT_FLAG_MULTI_LINE, autofill = false)
+        to = EmailChips(this, "to", cText, cSub, tonal, onTonal, primary)
+        mail.addView(to)
+        to2 = EmailChips(this, "to2", cText, cSub, tonal, onTonal, primary)
+        mail.addView(to2)
         button(mail, "Get an App Password ↗", tonal, onTonal) {
             open("https://myaccount.google.com/apppasswords")
         }
@@ -339,19 +339,14 @@ class MainActivity : Activity() {
 
     private fun field(
         parent: LinearLayout, hintText: String, key: String, type: Int, autofill: Boolean = true
-    ) = object : EditText(this) {
-        // importantForAutofill is only a hint that services ignore; these two really block it.
-        override fun getAutofillType() = if (autofill) super.getAutofillType() else View.AUTOFILL_TYPE_NONE
-        override fun autofill(value: AutofillValue) {
-            if (autofill) super.autofill(value)
-        }
-    }.apply {
+    ) = SmoothEditText(this, autofill, primary).apply {
         hint = hintText
         inputType = InputType.TYPE_CLASS_TEXT or type
         textSize = 15f
         setTextColor(cText)
         setHintTextColor(cSub)
         setText(Forward.prefs(this@MainActivity).getString(key, ""))
+        if (key == "pass") hideAsPassword()
         parent.addView(this, LinearLayout.LayoutParams(-1, -2))
     }
 }
