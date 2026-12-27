@@ -64,6 +64,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.decorView.setBackgroundColor(bg)
+        if (android.os.Build.VERSION.SDK_INT < 35) window.statusBarColor = bg
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
@@ -78,6 +79,7 @@ class MainActivity : Activity() {
             }
             // Hide the status bar once content scrolls under it.
             setOnScrollChangeListener { _, _, y, _, _ ->
+                if (android.os.Build.VERSION.SDK_INT < 35) return@setOnScrollChangeListener
                 val c = window.insetsController
                 if (y > dp(24)) c?.hide(WindowInsets.Type.statusBars()) else c?.show(WindowInsets.Type.statusBars())
             }
@@ -272,7 +274,7 @@ class MainActivity : Activity() {
         val from = Mail.recipients(user.text.toString())
         val list2 = Mail.recipients(to2.text.toString())
         val secret = pass.text.toString().replace(" ", "")
-        if (from?.size != 1 || secret.isEmpty() || list.isNullOrEmpty() || list2 == null) {
+        if (from?.size != 1 || secret.isEmpty() || list == null || list2 == null || list.size + list2.size == 0) {
             Toast.makeText(this, "Check the emails and the App Password", Toast.LENGTH_LONG).show()
             return false
         }
@@ -300,6 +302,9 @@ class MainActivity : Activity() {
         grant.visibility = if (Extra.granted(this)) View.GONE else View.VISIBLE
         to.hint = Extra.hint(this, 0)
         to2.hint = Extra.hint(this, 1)
+        val only = Extra.onlySlot(this)
+        to.showField(only != 1)
+        to2.showField(only != 0)
         battery.visibility = if (batteryExempt()) View.GONE else View.VISIBLE
         pause.visibility = if (packageManager.isAutoRevokeWhitelisted) View.GONE else View.VISIBLE
         toggle.text = if (on) "Stop forwarding" else "Start forwarding"

@@ -1,6 +1,7 @@
 package com.richomeless.forwarder
 
 import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
 import android.text.Editable
@@ -11,6 +12,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.view.inputmethod.EditorInfo
 import android.widget.LinearLayout
@@ -31,6 +33,17 @@ class EmailChips(
     private val title = TextView(context)
     private val flow = Flow(context)
     private val input = SmoothEditText(context, false, accent)
+
+    fun showField(show: Boolean) {
+        val next = if (show) View.VISIBLE else View.GONE
+        if (next == visibility) return
+        visibility = next
+        if (show) {
+            alpha = 0f
+            translationY = -dp(12).toFloat()
+            animate().alpha(1f).translationY(0f).setDuration(300).start()
+        }
+    }
 
     var hint: CharSequence
         get() = title.text
@@ -132,6 +145,10 @@ class EmailChips(
     private class Flow(context: Context) : ViewGroup(context) {
         private val gap = (8 * resources.displayMetrics.density).toInt()
 
+        private var shownHeight = 0
+        private var goal = -1
+        private var growth: ValueAnimator? = null
+
         private fun arrange(width: Int, place: Boolean): Int {
             var x = 0
             var y = gap
@@ -143,7 +160,15 @@ class EmailChips(
                     y += row + gap
                     row = 0
                 }
-                if (place) c.layout(x, y, x + c.measuredWidth, y + c.measuredHeight)
+                if (place) {
+                    // Slide chips that move instead of jumping.
+                    if (c.isLaidOut && (c.left != x || c.top != y)) {
+                        c.translationX += (c.left - x).toFloat()
+                        c.translationY += (c.top - y).toFloat()
+                        c.animate().translationX(0f).translationY(0f).setDuration(260).start()
+                    }
+                    c.layout(x, y, x + c.measuredWidth, y + c.measuredHeight)
+                }
                 x += c.measuredWidth + gap
                 row = maxOf(row, c.measuredHeight)
             }
@@ -156,7 +181,27 @@ class EmailChips(
             for (i in 0 until childCount) {
                 getChildAt(i).measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST), free)
             }
-            setMeasuredDimension(width, arrange(width, false))
+            val target = arrange(width, false)
+            if (goal < 0 || !isLaidOut) {
+                growth?.cancel()
+                goal = target
+                shownHeight = target
+            } else if (target != goal) {
+                // Grow or shrink smoothly so everything below glides.
+                goal = target
+                growth?.cancel()
+                val next = ValueAnimator.ofInt(shownHeight, target).apply {
+                    duration = 260
+                    interpolator = DecelerateInterpolator()
+                    addUpdateListener {
+                        shownHeight = it.animatedValue as Int
+                        requestLayout()
+                    }
+                }
+                growth = next
+                post { if (growth === next) next.start() }
+            }
+            setMeasuredDimension(width, shownHeight)
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {

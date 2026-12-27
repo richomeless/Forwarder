@@ -42,16 +42,16 @@ object Extra {
 
     private fun name(c: Context, slot: Int): String {
         val sim = sims(c).firstOrNull { it.simSlotIndex == slot } ?: return ""
-        val n = sim.carrierName?.toString().orEmpty().ifBlank { sim.displayName?.toString().orEmpty() }
-        return if (n.isBlank()) "" else " · $n"
+        return sim.carrierName?.toString().orEmpty().ifBlank { sim.displayName?.toString().orEmpty() }
     }
 
+    /** The slot of the only SIM, or null when there are two or we cannot tell. */
+    fun onlySlot(c: Context) = sims(c).singleOrNull()?.simSlotIndex
+
     fun hint(c: Context, slot: Int): String {
-        // An empty list means we cannot tell (no permission), so claim nothing.
-        val found = sims(c)
-        if (slot == 1 && found.isNotEmpty() && found.none { it.simSlotIndex == 1 })
-            return "SIM 2 · not present"
-        return "SIM ${slot + 1}${name(c, slot)} emails (one per line)"
+        val n = name(c, slot)
+        if (onlySlot(c) != null) return n.ifEmpty { "Emails" }
+        return "SIM ${slot + 1}" + (if (n.isEmpty()) "" else " · $n") + " emails"
     }
 
     fun forward(c: Context, sender: String, body: String, time: Long, slot: Int) {
@@ -65,8 +65,10 @@ object Extra {
             else -> (first + second).distinct()
         }
         if (targets.isEmpty()) return Forward.log(c, "✗ $sender: no emails for this SIM, not sent")
-        val tag = if (slot >= 0) "SIM ${slot + 1}${name(c, slot)}" else "Unknown SIM"
-        for (to in targets) Forward.schedule(c, to, sender, "$body\n\n— $tag", time)
+        // The email ends with the carrier name only.
+        val carrier = if (slot >= 0) name(c, slot) else ""
+        val message = if (carrier.isEmpty()) body else "$body\n\n$carrier"
+        for (to in targets) Forward.schedule(c, to, sender, message, time)
     }
 
     fun test(c: Context) {
