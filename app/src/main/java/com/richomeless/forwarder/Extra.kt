@@ -46,20 +46,19 @@ object Extra {
         return if (n.isBlank()) "" else " · $n"
     }
 
-    fun hint(c: Context, slot: Int) = "SIM ${slot + 1}${name(c, slot)} emails (one per line)" +
-        if (slot == 1) ", empty = same as SIM 1" else ""
+    fun hint(c: Context, slot: Int) = "SIM ${slot + 1}${name(c, slot)} emails (one per line)"
 
     fun forward(c: Context, sender: String, body: String, time: Long, slot: Int) {
         fun list(key: String) = Mail.recipients(Forward.prefs(c).getString(key, "")!!).orEmpty()
         val first = list("to")
-        val second = list("to2").ifEmpty { first }
+        val second = list("to2")
         // Unknown SIM: send to everyone rather than lose the message.
         val targets = when (slot) {
             0 -> first
             1 -> second
             else -> (first + second).distinct()
         }
-        if (targets.isEmpty()) return Forward.log(c, "✗ $sender: no recipients")
+        if (targets.isEmpty()) return Forward.log(c, "✗ $sender: no emails for this SIM, not sent")
         val tag = if (slot >= 0) "الشريحة ${slot + 1}${name(c, slot)}" else "الشريحة غير معروفة"
         for (to in targets) Forward.schedule(c, to, sender, "$body\n\n— $tag", time)
     }
