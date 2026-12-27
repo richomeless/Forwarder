@@ -1,0 +1,35 @@
+name: Build Forwarder
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+      - name: Restore the signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/forwarder.jks"
+      - name: Test and build
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/forwarder.jks
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+        run: gradle testReleaseUnitTest assembleRelease --no-daemon -PbuildNumber=${{ github.run_number }}
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="1.0.${{ github.run_number }}"
+          cp app/build/outputs/apk/release/*.apk "Forwarder-v$V.apk"
+          gh release create "v$V" "Forwarder-v$V.apk" --title "Forwarder v$V" --notes "Build #${{ github.run_number }}" --latest

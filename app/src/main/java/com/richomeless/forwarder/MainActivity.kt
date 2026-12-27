@@ -1,0 +1,327 @@
+package com.richomeless.forwarder
+
+import android.Manifest
+import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.content.SharedPreferences
+import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.net.Uri
+import android.os.Bundle
+import android.os.PowerManager
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
+import android.view.Gravity
+import android.provider.Settings
+import android.text.InputType
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+
+class MainActivity : Activity() {
+    private val night get() =
+        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun color(dark: Int, light: Int) = getColor(if (night) dark else light)
+
+    // Same Material You palette as Connector
+    private val bg get() = color(android.R.color.system_neutral1_900, android.R.color.system_neutral1_10)
+    private val cCard get() = color(android.R.color.system_neutral2_800, android.R.color.system_accent2_100)
+    private val cText get() = color(android.R.color.system_neutral1_100, android.R.color.system_neutral1_900)
+    private val cSub get() = color(android.R.color.system_neutral2_300, android.R.color.system_neutral2_700)
+    private val primary get() = color(android.R.color.system_accent1_200, android.R.color.system_accent1_600)
+    private val onPrimary get() = color(android.R.color.system_accent1_900, android.R.color.system_accent1_0)
+    private val tonal get() = color(android.R.color.system_accent2_700, android.R.color.system_accent2_200)
+    private val onTonal get() = color(android.R.color.system_accent2_100, android.R.color.system_accent2_900)
+
+    private lateinit var status: TextView
+    private lateinit var toggle: Button
+    private lateinit var grant: Button
+    private lateinit var battery: Button
+    private lateinit var user: EditText
+    private lateinit var pass: EditText
+    private lateinit var to: EditText
+    private lateinit var logText: TextView
+    private val watcher = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "log") runOnUiThread { refresh() }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.decorView.setBackgroundColor(bg)
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            addView(root)
+            setOnApplyWindowInsetsListener { _, insets ->
+                val b = insets.getInsetsIgnoringVisibility(
+                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+                )
+                val ime = insets.getInsets(WindowInsets.Type.ime()).bottom
+                root.setPadding(dp(20) + b.left, dp(28) + b.top, dp(20) + b.right, dp(24) + maxOf(b.bottom, ime))
+                insets
+            }
+            // Hide the status bar once content scrolls under it.
+            setOnScrollChangeListener { _, _, y, _, _ ->
+                val c = window.insetsController
+                if (y > dp(24)) c?.hide(WindowInsets.Type.statusBars()) else c?.show(WindowInsets.Type.statusBars())
+            }
+        }
+
+        root.addView(LogoView(this).apply {
+            colorA = color(android.R.color.system_accent1_300, android.R.color.system_accent1_600)
+            colorB = color(android.R.color.system_accent3_300, android.R.color.system_accent3_600)
+            pulseColor = if (night) 0xFFFFFFFF.toInt() else 0xFF1B1B1F.toInt()
+            contentDescription = "Forwarder"
+        })
+        root.addView(label("SMS  →  your emails", 15f, cSub))
+
+        val statusCard = card(root)
+        status = label("", 17f, cText)
+        statusCard.addView(status)
+        grant = button(statusCard, "Allow SMS access", tonal, onTonal) {
+            requestPermissions(arrayOf(Manifest.permission.RECEIVE_SMS), 1)
+        }
+        battery = button(statusCard, "Disable battery optimization", tonal, onTonal) { askBattery() }
+        toggle = button(root, "", primary, onPrimary) { toggle() }
+
+        val mail = card(root)
+        mail.addView(label("Email", 15f, cText))
+        user = field(mail, "Your Gmail (sender)", "user", InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+        pass = field(mail, "Gmail App Password", "pass", InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        to = field(mail, "Send to (one email per line)", "to",
+            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS or InputType.TYPE_TEXT_FLAG_MULTI_LINE)
+        // Autofill would put the same address in every email field.
+        pass.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+        to.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+        button(mail, "Get an App Password ↗", tonal, onTonal) {
+            open("https://myaccount.google.com/apppasswords")
+        }
+        button(mail, "Save and send a test", primary, onPrimary) {
+            if (save()) {
+                Forward.enqueue(this, "Forwarder test", "Forwarder works ✓", System.currentTimeMillis())
+                Toast.makeText(this, "Test queued", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        val logCard = card(root)
+        logCard.addView(label("Activity", 15f, cText))
+        logText = label("", 12f, cSub).apply { typeface = android.graphics.Typeface.MONOSPACE }
+        logCard.addView(logText)
+
+        val version = packageManager.getPackageInfo(packageName, 0).versionName
+        button(root, "GitHub · richomeless ↗", tonal, onTonal) { open("https://github.com/richomeless") }
+        val year = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+        root.addView(label("Forwarder v$version  ·  © $year richomeless", 12.5f, cSub).apply {
+            gravity = Gravity.CENTER
+        })
+        root.addView(LinearLayout(this).apply {
+            gravity = Gravity.END
+            addView(BugView(this@MainActivity).apply {
+                tint = cSub
+                contentDescription = "Copy logs"
+                isClickable = true
+                background = RippleDrawable(
+                    ColorStateList.valueOf((cSub and 0x00FFFFFF) or 0x33000000), null,
+                    GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFFFFFFFF.toInt()) }
+                )
+                layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+                setOnClickListener {
+                    wiggle()
+                    Haptics.blip(this@MainActivity)
+                    bugChirp()
+                    getSystemService(ClipboardManager::class.java)
+                        .setPrimaryClip(ClipData.newPlainText("Forwarder log", fullLog()))
+                    Toast.makeText(this@MainActivity, "Logs copied", Toast.LENGTH_SHORT).show()
+                }
+            })
+        })
+
+        setContentView(scroll)
+        if (savedInstanceState == null && allowed() && !batteryExempt()) askBattery()
+        if (!night) window.insetsController?.setSystemBarsAppearance(
+            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS,
+            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+        )
+    }
+
+    override fun onResume() {
+        super.onResume()
+        Forward.prefs(this).registerOnSharedPreferenceChangeListener(watcher)
+        refresh()
+    }
+
+    override fun onPause() {
+        Forward.prefs(this).unregisterOnSharedPreferenceChangeListener(watcher)
+        super.onPause()
+    }
+
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<String>, results: IntArray) {
+        // Refused or blocked (sideloaded apps): open the app's settings page.
+        if (results.firstOrNull() == PackageManager.PERMISSION_DENIED) {
+            Toast.makeText(this, "Allow SMS in app settings (⋮ → Allow restricted settings)", Toast.LENGTH_LONG).show()
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        }
+        Forward.log(this, "SMS permission: ${if (allowed()) "granted" else "denied"}")
+        if (allowed() && !batteryExempt()) askBattery()
+        refresh()
+    }
+
+    private fun batteryExempt() =
+        getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+
+    private fun askBattery() {
+        try {
+            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+        } catch (e: Exception) {
+            Forward.log(this, "✗ Battery popup: ${e.message}")
+        }
+    }
+
+    /** Safe to share: no message text, password, addresses or full numbers. */
+    private fun fullLog(): String {
+        val p = Forward.prefs(this)
+        val version = packageManager.getPackageInfo(packageName, 0).versionName
+        val head = "Forwarder $version | Android SDK ${android.os.Build.VERSION.SDK_INT} | ${android.os.Build.MODEL}\n" +
+            "enabled=${p.getBoolean("enabled", false)} sms=${allowed()} batteryExempt=${batteryExempt()} " +
+            "recipients=${Mail.recipients(p.getString("to", "")!!)?.size ?: 0}\n\n"
+        val crash = p.getString("crash", "")!!
+        return Mail.redact(head + p.getString("log", "")!!.ifEmpty { "(no log yet)" } +
+            if (crash.isEmpty()) "" else "\n\nLast crash:\n$crash")
+    }
+
+    /** A tiny two-note bug chirp, synthesized so no audio asset is needed. */
+    private fun bugChirp() {
+        Thread {
+            try {
+                val rate = 44100
+                val frames = (rate * 0.22).toInt()
+                val buf = ShortArray(frames)
+                var phase = 0.0
+                for (i in 0 until frames) {
+                    val t = i.toDouble() / rate
+                    val (freq, amp) = when {
+                        t < 0.09 -> (1600 + 900 * (t / 0.09)) to kotlin.math.sin(Math.PI * t / 0.09)
+                        t < 0.11 -> 0.0 to 0.0
+                        else -> (2100 + 900 * ((t - 0.11) / 0.11)) to
+                            kotlin.math.sin(Math.PI * (t - 0.11) / 0.11)
+                    }
+                    phase += 2 * Math.PI * freq / rate
+                    buf[i] = (kotlin.math.sin(phase) * amp * 0.25 * Short.MAX_VALUE).toInt().toShort()
+                }
+                val track = AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setSampleRate(rate)
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build()
+                    )
+                    .setBufferSizeInBytes(buf.size * 2)
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .build()
+                track.write(buf, 0, buf.size)
+                track.play()
+                Thread.sleep(350)
+                track.release()
+            } catch (_: Throwable) {
+            }
+        }.start()
+    }
+
+    private fun allowed() = checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
+
+    private fun save(): Boolean {
+        val list = Mail.recipients(to.text.toString())
+        val from = Mail.recipients(user.text.toString())
+        val secret = pass.text.toString().replace(" ", "")
+        if (from?.size != 1 || secret.isEmpty() || list.isNullOrEmpty()) {
+            Toast.makeText(this, "Check the emails and the App Password", Toast.LENGTH_LONG).show()
+            return false
+        }
+        Forward.prefs(this).edit()
+            .putString("user", from[0]).putString("pass", secret).putString("to", list.joinToString("\n")).apply()
+        return true
+    }
+
+    private fun toggle() {
+        val p = Forward.prefs(this)
+        val on = !p.getBoolean("enabled", false)
+        if (on && !allowed()) {
+            Toast.makeText(this, "Allow SMS access first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (on && !save()) return
+        p.edit().putBoolean("enabled", on).apply()
+        Forward.log(this, "Forwarding ${if (on) "started" else "stopped"}")
+        refresh()
+    }
+
+    private fun refresh() {
+        val on = Forward.prefs(this).getBoolean("enabled", false) && allowed()
+        status.text = if (on) "●  Forwarding is on" else "○  Forwarding is off"
+        grant.visibility = if (allowed()) View.GONE else View.VISIBLE
+        battery.visibility = if (batteryExempt()) View.GONE else View.VISIBLE
+        toggle.text = if (on) "Stop forwarding" else "Start forwarding"
+        logText.text = Forward.prefs(this).getString("log", "")!!.lines().take(20).joinToString("\n").ifEmpty { "Nothing yet" }
+    }
+
+    private fun open(url: String) {
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    }
+
+    private fun label(s: String, size: Float, c: Int) = TextView(this).apply {
+        text = s
+        textSize = size
+        setTextColor(c)
+        setPadding(0, dp(4), 0, dp(4))
+    }
+
+    private fun card(parent: LinearLayout) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(20), dp(18), dp(20), dp(18))
+        background = GradientDrawable().apply { cornerRadius = dp(28).toFloat(); setColor(cCard) }
+        parent.addView(this, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
+    }
+
+    private fun button(parent: LinearLayout, s: String, fill: Int, fg: Int, onClick: () -> Unit) =
+        Button(this).apply {
+            text = s
+            isAllCaps = false
+            textSize = 16f
+            setTextColor(fg)
+            stateListAnimator = null
+            val shape = GradientDrawable().apply { cornerRadius = dp(28).toFloat(); setColor(fill) }
+            background = RippleDrawable(ColorStateList.valueOf((fg and 0x00FFFFFF) or 0x33000000), shape, null)
+            setOnClickListener { onClick() }
+            parent.addView(this, LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(12) })
+        }
+
+    private fun field(parent: LinearLayout, hintText: String, key: String, type: Int) = EditText(this).apply {
+        hint = hintText
+        inputType = InputType.TYPE_CLASS_TEXT or type
+        textSize = 15f
+        setTextColor(cText)
+        setHintTextColor(cSub)
+        setText(Forward.prefs(this@MainActivity).getString(key, ""))
+        parent.addView(this, LinearLayout.LayoutParams(-1, -2))
+    }
+}
