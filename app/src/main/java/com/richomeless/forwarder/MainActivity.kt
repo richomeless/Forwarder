@@ -28,6 +28,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 
@@ -127,6 +128,15 @@ class MainActivity : Activity() {
         mail.addView(to)
         to2 = EmailChips(this, "to2", cText, cSub, tonal, onTonal, primary)
         mail.addView(to2)
+        mail.addView(Switch(this).apply {
+            text = "Add arrival date and time"
+            textSize = 15f
+            setTextColor(cText)
+            thumbTintList = ColorStateList.valueOf(primary)
+            trackTintList = ColorStateList.valueOf(tonal)
+            isChecked = Forward.prefs(this@MainActivity).getBoolean("stamp", true)
+            setOnCheckedChangeListener { _, on -> Forward.prefs(this@MainActivity).edit().putBoolean("stamp", on).apply() }
+        }, LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(8) })
         button(mail, "Get an App Password ↗", tonal, onTonal) {
             open("https://myaccount.google.com/apppasswords")
         }

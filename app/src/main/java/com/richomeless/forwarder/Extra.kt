@@ -20,6 +20,9 @@ import android.os.Build
 import android.provider.Telephony
 import android.telephony.SubscriptionInfo
 import android.telephony.SubscriptionManager
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.abs
 
 /** Two-SIM routing, recovery of missed messages, failure alerts and stop confirmation. */
@@ -54,7 +57,7 @@ object Extra {
         return "SIM ${slot + 1}" + (if (n.isEmpty()) "" else " · $n") + " emails"
     }
 
-    fun forward(c: Context, sender: String, body: String, time: Long, slot: Int) {
+    fun forward(c: Context, sender: String, body: String, time: Long, slot: Int, received: Long = System.currentTimeMillis()) {
         fun list(key: String) = Mail.recipients(Forward.prefs(c).getString(key, "")!!).orEmpty()
         val first = list("to")
         val second = list("to2")
@@ -65,9 +68,12 @@ object Extra {
             else -> (first + second).distinct()
         }
         if (targets.isEmpty()) return Forward.log(c, "✗ $sender: no emails for this SIM, not sent")
-        // The email ends with the carrier name only.
-        val carrier = if (slot >= 0) name(c, slot) else ""
-        val message = if (carrier.isEmpty()) body else "$body\n\n$carrier"
+        // Footer: SIM number and carrier, then the arrival time if enabled.
+        val sim = if (slot < 0) "" else listOf("SIM${slot + 1}", name(c, slot)).filter { it.isNotEmpty() }.joinToString(" · ")
+        val stamp = if (!Forward.prefs(c).getBoolean("stamp", true)) ""
+            else "Received: " + SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(received))
+        val footer = listOf(sim, stamp).filter { it.isNotEmpty() }.joinToString("\n")
+        val message = if (footer.isEmpty()) body else "$body\n\n$footer"
         for (to in targets) Forward.schedule(c, to, sender, message, time)
     }
 
@@ -114,7 +120,7 @@ object Extra {
                     // Very new messages belong to the receiver.
                     if (now - date < 60_000 || !claim(c, sender, body, listOf(sent, date), 120_000)) continue
                     Forward.log(c, "Recovered a missed SMS")
-                    forward(c, sender, body, sent, SubscriptionManager.getSlotIndex(it.getInt(4)))
+                    forward(c, sender, body, sent, SubscriptionManager.getSlotIndex(it.getInt(4)), date)
                 }
             }
         }.onFailure { Forward.log(c, "✗ Inbox check: ${it.message}") }
