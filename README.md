@@ -9,40 +9,35 @@
   <img src="https://img.shields.io/badge/Kotlin-100%25-7f52ff?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin"/>
 </p>
 
-<h3 align="center">رسائل الـ SMS على جوال، وأنت على جوال تاني؟<br/>Forwarder بيوصلها لإيميلك… لحظة ما توصل. 📨</h3>
+<h3 align="center">SMS arrives on one phone while you're on another?<br/>Forwarder sends it to your email the moment it lands. 📨</h3>
 
 <p align="center"><i>Every incoming SMS, unchanged, to your own email addresses. No server in the middle.</i></p>
 
 ---
 
-## ✨ المزايا
+## ✨ Features
 
-| | الميزة | شو بتعمل |
+| | Feature | What it does |
 |---|---|---|
-| 📨 | **النص كما هو** | الرسالة بتوصل بدون أي تعديل، حتى الطويلة |
-| 👥 | **عدة إيميلات** | كل مستلم بتوصله رسالة لحاله |
-| 🔁 | **إعادة المحاولة** | إذا ما في نت، الرسالة بتستنى وبتنبعت لما يرجع |
-| 🔒 | **بدون وسيط** | إرسال مشفر من حساب Gmail تبعك مباشرة |
-| 🐞 | **زر الحشرة** | بينسخ اللوج بدون نص الرسائل ولا كلمة السر |
-| 🎨 | **Material You** | الألوان بتتبع ثيم جهازك |
+| 📨 | **Exact text** | Messages arrive unmodified, even long ones |
+| 👥 | **Multiple emails** | Each recipient gets a separate email |
+| 🔁 | **Retries** | With no internet, the message waits and is sent when the connection returns |
+| 🔒 | **No middleman** | Encrypted sending straight from your own Gmail account |
+| 🐞 | **Bug button** | Copies the log without message text or password |
+| 🎨 | **Material You** | Colors follow your device theme |
 
-## 🚀 كيف تستخدمه؟
+## 🚀 How to use it
 
-1. نزّل آخر إصدار من [**Releases**](https://github.com/richomeless/Forwarder/releases/latest) وثبّته.
-2. اسمح بصلاحية SMS. إذا انمنعت: معلومات التطبيق ← ⋮ ← السماح بالإعدادات المحظورة.
-3. اسمح بإلغاء تحسين البطارية.
-4. حط إيميلك و[App Password](https://myaccount.google.com/apppasswords) والإيميلات المستلمة.
-5. **Save and send a test** ثم **Start forwarding**.
+1. Download the latest version from [**Releases**](https://github.com/richomeless/Forwarder/releases/latest) and install it.
+2. Grant the SMS permission. If it's blocked: App info → ⋮ → Allow restricted settings.
+3. Allow the app to ignore battery optimization.
+4. Enter your email, an [App Password](https://myaccount.google.com/apppasswords) and the recipient emails.
+5. Tap **Save and send a test**, then **Start forwarding**.
 
-> ⚠️ ثبّته فقط على جوال إلك. على Android 17، رسائل التحقق بصيغة WebOTP / SMS Retriever بتتأخر 3 ساعات.
+> ⚠️ Install it only on a phone you own. On Android 17, verification messages in the WebOTP / SMS Retriever format are delayed by 3 hours.
 
-<details>
-<summary><b>🇬🇧 English summary</b></summary>
-
-**Forwarder** sends every incoming SMS, unchanged, to the email addresses you choose, through your own Gmail account (App Password). Each recipient gets a separate email, failed sends are retried, and no third-party server is involved. Requires Android 12+.
-
-</details>
+Requires Android 12+.
 
 ---
 
-<p align="center">صُنع بحبّ ❤️ — <a href="https://github.com/richomeless"><b>richomeless</b></a></p>
+<p align="center">Made with ❤️ by <a href="https://github.com/richomeless"><b>richomeless</b></a></p>
