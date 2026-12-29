@@ -75,8 +75,12 @@ object Extra {
         val footer = listOf(sim, stamp).filter { it.isNotEmpty() }.joinToString("\n")
         // The separator keeps Gmail's notification snippet from gluing the message's last
         // word (often an OTP code) to the footer when it joins the lines.
-        val message = if (footer.isEmpty()) body
+        val withFooter = if (footer.isEmpty()) body
             else "$body\n\n----------------------------------------\n$footer"
+        // A detected code goes on its own first line, so Gmail's notification snippet carries
+        // it cleanly and the Gboard OTP patch can copy it without ungluing anything.
+        val otp = Otp.extract(body)
+        val message = if (otp == null) withFooter else "OTP: $otp\n\n$withFooter"
         for (to in targets) Forward.schedule(c, to, sender, message, time)
     }
 
