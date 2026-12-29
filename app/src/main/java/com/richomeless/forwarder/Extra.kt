@@ -71,9 +71,12 @@ object Extra {
         // Footer: SIM number and carrier, then the arrival time if enabled.
         val sim = if (slot < 0) "" else listOf("SIM${slot + 1}", name(c, slot)).filter { it.isNotEmpty() }.joinToString(" · ")
         val stamp = if (!Forward.prefs(c).getBoolean("stamp", true)) ""
-            else "Received: " + SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(received))
+            else SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(received))
         val footer = listOf(sim, stamp).filter { it.isNotEmpty() }.joinToString("\n")
-        val message = if (footer.isEmpty()) body else "$body\n\n$footer"
+        // The separator keeps Gmail's notification snippet from gluing the message's last
+        // word (often an OTP code) to the footer when it joins the lines.
+        val message = if (footer.isEmpty()) body
+            else "$body\n\n----------------------------------------\n$footer"
         for (to in targets) Forward.schedule(c, to, sender, message, time)
     }
 
